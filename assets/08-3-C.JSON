@@ -1,0 +1,25 @@
+{
+  "bpp": 4,
+  "buffer": "7u7u7u7u7u7u7u7u7u7u7v/u7v///////+7v/////////+7u////////////////////7u7////////////////////v/////////////////////+//////////////////////7v/////////////////////u/////////////////////+7/////////////////////7//////////////////////v/////////////////////+/v////////////////////7+/////////////////////u7////////////////////+7v////////////////////7u/////////////////////u7////////////////////+7v////////////////////7u/////////////////////u7////////////////////+7v////////////////////7u7////////////////////u7v///////////////////+7u7u7u7u7u7u//////////7u7u7v///////+7u7//////u7v/+3MuqqrzO7//+7v///+/+yXQyIREREiNGit///u//7IQhERERERIiIiESJIzv/u9BAREiIiISESIiIiIiIkjf/hERERESIiIiIiIiIiIjISffIiIiIiIiIiIiIiIiIyIjIToiIiIiIiIiIjMyIiIiMyIzIjMzMiIiMyIiIiMiMyIiMjMzEREREiESIzMiIjMzMzMzMzMRIiIiIiIiIiMyIiMzMzIjMzIiIiIiIiIiIiMyIjIiIiIiIiIiIiIjIzIiIjMyIiIzMzIiIiIiIiIiIiIiIjIjMzMzMzMzMiISIiIjMzMiIjIiIiIjIzIiIzMzIiIjMzIiIiIiIiIiIiMzMiIzMiIjMSIjMzMzMyIjMzMzMzMjMyIiIzIiIiIiIzMzMyIjMjIzMiMiIiIiIiIiIiMzMzMjMzMiIhIiIjMzMjMiIiIiIjMyIREhIiIiIiIzIiIiIiIiIhEREiIiIiIiIiIjMzMyIiIiIhIiIiIiIjIiMzMzMzMiEjMzMiIyIiIzIiIiMzMzMiMyIzMzIiIiIiEiIiIzMzMiMiMiIiIiIiIiIiIjMw==",
+  "height": 50,
+  "transparent": -1,
+  "width": 34,
+  "palette": [
+    0,
+    17,
+    34,
+    51,
+    68,
+    85,
+    102,
+    119,
+    136,
+    153,
+    170,
+    187,
+    204,
+    221,
+    238,
+    255
+  ]
+}

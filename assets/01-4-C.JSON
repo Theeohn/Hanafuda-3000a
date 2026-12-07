@@ -1,0 +1,25 @@
+{
+  "bpp": 4,
+  "buffer": "7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////+7u////////////////////7u7////////////////////u7v///////////////////u7v7//////////////+///+7u/v//////////////////7u7+//////////////xt/v/t7v7////////////++Vn+/+3u/v///////////+/Xh+7/7u7////////////+/VKCW+7u7v/////////////4EUIW3+7u/v//////////78MhAiKe7u7+//////////7ugSISIUzt7v7//////////vxBIRIiKe3u/v/////////++jIiEiIWze7+/////////+/WEiESIhSt7v7/////////77MiIRISE33u7v/////////+giIhESIibe7u/////////vxhIiESIiFt7u7/////////+zEiIREhES3ojv////////76IiIhEiIiLtZt/v///////9giIiERIiIclFju7///////tCIiISEiEhkiI9/v//////+jEiIRIiIhFiIin+7//////pMSIiEiEhIUEiJO7v/////+khIiISEiEhIhIir+//////1iIiIiISEiEiESJu7v///+/GEiIiEhERISIhIjz+/////7URIiESEiEhIhEiGf7/////tBIiIiIRIREiISIW7u///++zEiIhIhIhESIRIhTu7+7u75MSEiESEiERIhEiIr/u7u7vkiISESIREREiESIhj+7u7u6CEhIhIhIRISIRIiFu7/7u/XISISEiERESIhEiIU3r7u/+ghEiESIRISEiISIiLKWXjZyyERERIhIiESIhIiIlRaZTMkIREREiESERIiESIiEiQzIiERERISESESEiESIiIhIiESIhERERIREhISIiIiEREiIiESIRERIiEiEiIhIiEREiIhIREREREiERISEiEiEhESEiIhEREhERIiEiESIiEiESIiIRIREREREhESERIiESERIhIRERERESESESIREiIREhIiIhESEhEhERIRERESEREiESISERERERIhEhERERIiESEhEREhERERESISERIREhEiERERESEREREREiIRIREQ==",
+  "height": 50,
+  "transparent": -1,
+  "width": 34,
+  "palette": [
+    0,
+    17,
+    34,
+    51,
+    68,
+    85,
+    102,
+    119,
+    136,
+    153,
+    170,
+    187,
+    204,
+    221,
+    238,
+    255
+  ]
+}

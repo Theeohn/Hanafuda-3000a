@@ -1,0 +1,25 @@
+{
+  "bpp": 4,
+  "buffer": "7u7u7+7u7u/v7u7u7u7u///u7////u/v7+3u///+7////+7u/u////3vqO6+7O//////7v7v//qM1Wt2xz147//////u/v7L13dkc4hVRln/3v///+7v/TVkaYR1eDc3eIV+////7v//tWdleEV2Vlk1VN/////v///9hWZFdFNlZGdHqa7//+///+/9qHMzElNGdWh0r///7////M7//kEhAmZXdkr////v//5iI4l80jIiEzRFZI7//+/u+hMyISKDIyKMmHZ3fP//7v73IyIzMiIyTO793///7//u78IiIiMiIiSFMzIlrv7//+7vyqlBEhIiJSIiIiIV3///7u7///khEiIhEjIjMzCP7//u7u+2WKISEkVCIiEiJd///+7v+SEhhxI87+yFWKq//u//7upyIzIkIj7+7/////7v/+/vcSIiIyIjGv7u7u7u7u////sTMyIiMiIt/u7u7v///u7v+hMiIiIiIY///v/u7//v//73EzMiIyMk76jf7v///v6879MzIjIiIjaKVXp4zM7vtCJH0yIyISZCilRmSKVnaP0yMyH2IyERFoNZk2RpeJhkmiMzMvcSFWU0V4d2qGdoZndEIiIy/YU1iIdHmnaHlzVmZmMjIiKFaYM1ZmZ2VmRlZWiaqSIiIiMUiIdld2Y3hGZkaIiGIiIiMySZqoZndlNGl0ipVUEiIiIyIiIkRGZHhWVZdndXhyIyIiIiNFZViWp3ZmdZiHVWIiMiMhV4ZEqnWFlla3eqqVUjIzMyFERVaWalOYRpdGmaa2EiEiIhE3mkSpR1WYRXZGee1TesIzMzimN6Y4Upp1eGXO//7/8xIil0M4cUhhepVGVe///+79p2mEESIhNzE5p2dr/v/+7/7/1BIyIzISEyNkN9/v/////u+BMiIiIhEiIhEhK/7////+72IyIiIiIyEiIiMk7/////7vYTIiIjIiMyIjIzLP7////u7UIhMiIiIiMiIiEs/v///+77MhiyIiIiIiVFd67u7u7/7uMij2IyIiIiLO7//u7u7v/u5SK+MjMjMzIt7u7u7u7u7u76IVwxERISEY/u7u7u7u7u7u0yIiOKmHeL7u7u7u7u7u7u7DIiPP7///7u7u7u7u7u7g==",
+  "height": 50,
+  "transparent": -1,
+  "width": 34,
+  "palette": [
+    0,
+    17,
+    34,
+    51,
+    68,
+    85,
+    102,
+    119,
+    136,
+    153,
+    170,
+    187,
+    204,
+    221,
+    238,
+    255
+  ]
+}
