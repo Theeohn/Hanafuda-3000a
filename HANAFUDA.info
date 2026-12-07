@@ -1,0 +1,8 @@
+{
+  "id": "HANAFUDA",
+  "name": "Hanafuda",
+  "version": "1.0.0",
+  "files": "HOLO/HANAFUDA/APP.JS",
+  "src": "HOLO/HANAFUDA/APP.JS",
+  "icon": "APPINFO/HOLO.IMG"
+}

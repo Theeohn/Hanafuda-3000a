@@ -1,0 +1,15 @@
+{
+  "id": "HANAFUDA",
+  "name": "Hanafuda",
+  "author": "@Theeohn",
+  "version": "1.0.0",
+  "description": "Hanafuda Koi-Koi against a CPU opponent, with all twelve yaku.",
+  "icon": "FUDA.png",
+  "previews": [],
+  "type": "game",
+  "readme": "README.md",
+  "storage": [
+    { "name": "HOLO/HANAFUDA/app.js", "url": "app.min.js" }
+  ],
+  "storageOptional": []
+}
