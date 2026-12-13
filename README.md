@@ -47,8 +47,8 @@ At the table, the wheels work like a D-pad with one cursor:
   field cards.
 - **Left wheel press:** on a hand card, play it. On a field card, play your card
   of that month onto it (if you hold two, the cursor jumps to them to choose).
-- **Hold the left wheel:** view both players' captured cards. Press to return.
-  A reminder sits under your hand.
+- **Hold the left wheel:** view both players' captured cards, on your turn or
+  at the Koi-Koi prompt. Press to return. A reminder sits under your hand.
 - When a card matches two field cards, turn to choose which one to take and
   press to confirm.
 - When you make a yaku, turn to choose **KOI-KOI** or **SHOBU (stop)** and

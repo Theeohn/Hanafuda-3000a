@@ -9,9 +9,12 @@
 //  and owns the card art. All 48 cards live in CARDS.BIN as ready-to-draw
 //  2bpp Espruino image strings (428 bytes each); a card is read from the SD
 //  card at the moment it is drawn, so no card art is ever held in memory.
-//  Each read opens, seeks, reads and closes the file and checks the image
-//  header; a card that still reads wrong is drawn as a numbered placeholder
-//  and counted in app.bad so the scene can redraw it a moment later.
+//  The file stays open while a scene runs and is closed on every scene
+//  change. Each read checks the image header and, if it is wrong, reopens
+//  the file and tries again; a card that still reads wrong is drawn as a
+//  numbered placeholder until its next redraw.
+//  A 2bpp image is drawn through the foreground colour on the Pip-Boy, so
+//  cards are always drawn in colour 3.
 // =============================================================================
 
 (function () {
@@ -19,7 +22,15 @@
   let pending = null; // Next scene file queued
   let loadTimer = null; // Timer for the deferred scene switch
   let noArt = false; // CARDS.BIN missing: fall back to drawn placeholders
+  let checked = false; // CARDS.BIN existence checked
+  let cards = null; // CARDS.BIN, open while in use
   const CARDS = 'HOLO/HANAFUDA/CARDS.BIN';
+
+  /** Closes CARDS.BIN if it is open. */
+  function closeCards() {
+    if (cards) cards.close();
+    cards = null;
+  }
 
   const app = {
     scenes: { TITLE: 'TITLE.JS', GAME: 'GAME.JS', HELP: 'HELP.JS' },
@@ -30,25 +41,24 @@
       if (!loadTimer) loadTimer = setTimeout(loadScene, 0);
     },
 
-    bad: 0,
 
     img: function (id) {
-      let f,
-        s,
+      let s,
         tries = 0;
-      // statSync returns undefined for a missing file; it never throws.
-      if (!noArt && !fs.statSync(CARDS)) noArt = true;
+      if (!checked) {
+        // statSync returns undefined for a missing file; it never throws.
+        checked = true;
+        noArt = !fs.statSync(CARDS);
+      }
       if (noArt) return undefined;
-      // Open, seek, read and close for every card, as the other holotapes
-      // that read pictures from a file do. A handle kept open between draws
-      // returned wrong bytes on hardware. The header check catches a bad
-      // read so a garbled card is never drawn.
+      // The header check catches a bad read so a garbled card is never
+      // drawn; a second try starts from a freshly opened file.
       while (tries < 2) {
         tries++;
-        f = E.openFile(CARDS, 'r');
-        f.seek(id * 428);
-        s = f.read(428);
-        f.close();
+        if (!cards) cards = E.openFile(CARDS, 'r') || null;
+        if (!cards) continue;
+        cards.seek(id * 428);
+        s = cards.read(428);
         if (
           s &&
           s.length === 428 &&
@@ -58,6 +68,7 @@
         ) {
           return s;
         }
+        closeCards();
       }
       return undefined;
     },
@@ -65,10 +76,11 @@
     card: function (id, x, y) {
       const s = app.img(id);
       if (s) {
-        h.drawImage(s, x, y);
+        // The Pip-Boy draws a 2bpp image through the foreground colour, so
+        // it must be 3 or the card comes out dim or black.
+        h.setColor(3).drawImage(s, x, y);
       } else {
-        if (!noArt) app.bad++;
-        // No art installed: a plain card showing its month number.
+        // No art, or a bad read: a plain card showing its month number.
         h.setColor(0).fillRect(x, y, x + 33, y + 49);
         h.setColor(3)
           .drawRect(x, y, x + 33, y + 49)
@@ -119,6 +131,7 @@
       scene.remove();
       scene = null;
     }
+    closeCards();
     process.memory(true);
     E.defrag();
     // A missing file gets a friendly screen; a script error inside a scene
@@ -137,6 +150,7 @@
     pending = null;
     if (scene) scene.remove();
     scene = null;
+    closeCards();
     h.clear();
   }
 
