@@ -73,9 +73,7 @@
   let next = null; // what T will run
   let pay = 0; // mon paid in the round just ended
   let winner = -1; // winner of the round just ended, -1 for a draw
-  let sliding = false; // a card slide is running
-  let R = null; // pending card-art repair redraw
-  let fixes = 0; // repair redraws this turn
+  let vback = 'pick'; // phase the captures view returns to
 
   // -------------------------------------------------------------------------
   // Helpers
@@ -132,13 +130,15 @@
           ? 'Geese'
           : id === 42
             ? 'Swallow'
-            : t === 2
-              ? 'Poem Ribbon'
-              : t === 3
-                ? 'Blue Ribbon'
-                : t === 4
-                  ? 'Red Ribbon'
-                  : 'Plain') +
+            : id === 43
+              ? 'Lightning'
+              : t === 2
+                ? 'Poem Ribbon'
+                : t === 3
+                  ? 'Blue Ribbon'
+                  : t === 4
+                    ? 'Red Ribbon'
+                    : 'Plain') +
       ' [' +
       ['Hikari', 'Tane', 'Tanzaku', 'Kasu'][group(t)] +
       ']'
@@ -342,14 +342,10 @@
   // Drawing
   // -------------------------------------------------------------------------
 
-  /**
-   * Pushes the frame buffer to the screen now. If a card read failed and a
-   * placeholder was drawn, a redraw is booked for a moment later.
-   */
+  /** Pushes the frame buffer to the screen now. */
   function show() {
     h.flip();
     Pip.lastFlip = getTime();
-    if (app.bad && !R && fixes < 3) R = setTimeout(repair, 500);
   }
 
   /** CPU strip: score, month, captures, hand backs. */
@@ -379,20 +375,33 @@
   function drawFrames() {
     const m = phase === 'pick' && fcur < 0 && hp.length ? hp[cur] >> 2 : -1;
     let s, x, y, c;
+    // Neighbouring frames share edges, so clear them all first and draw the
+    // lit ones after; otherwise a dark frame can cut a lit one's edge off.
+    h.setColor(0);
     for (s = 0; s < 18; s++) {
       x = slotX(s);
       y = slotY(s);
+      h.drawRect(x - 2, y - 2, x + 35, y + 51).drawRect(
+        x - 3,
+        y - 3,
+        x + 36,
+        y + 52,
+      );
+    }
+    for (s = 0; s < 18; s++) {
+      if (field[s] < 0) continue;
+      x = slotX(s);
+      y = slotY(s);
       c = 0;
-      if (field[s] >= 0) {
-        if (field[s] >> 2 === m || flash.indexOf(s) >= 0) c = 3;
-        if (phase === 'pair' && pair.indexOf(s) >= 0) {
-          c = pair[opt] === s ? 3 : 1;
-        }
-        if (s === fcur) c = 3;
+      if (field[s] >> 2 === m || flash.indexOf(s) >= 0) c = 3;
+      if (phase === 'pair' && pair.indexOf(s) >= 0) {
+        c = pair[opt] === s ? 3 : 1;
       }
+      if (s === fcur) c = 3;
+      if (!c) continue;
       h.setColor(c).drawRect(x - 2, y - 2, x + 35, y + 51);
       // Outer line doubles the frame, except for an unselected pair option.
-      h.setColor(c === 1 ? 0 : c).drawRect(x - 3, y - 3, x + 36, y + 52);
+      if (c === 3) h.drawRect(x - 3, y - 3, x + 36, y + 52);
     }
   }
 
@@ -437,7 +446,7 @@
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(0, -1)
-      .drawString('HOLD LEFT KNOB TO VIEW CAPTURES', 240, 234);
+      .drawString('HOLD LEFT KNOB TO VIEW CAPTURES', 240, 233);
   }
 
   /** Your score and captures, the card info line and the message line. */
@@ -487,17 +496,6 @@
     if (bot >= 246) drawBottom();
   }
 
-  /** Redraws cards that were drawn as placeholders after a bad read. */
-  function repair() {
-    R = null;
-    if (phase !== 'pick') return; // tried again at the next flip
-    app.bad = 0;
-    fixes++;
-    drawField();
-    drawHand();
-    show();
-  }
-
   /**
    * Slides card art from one spot to another so you can see where a card
    * goes, in a straight line, then repaints what it passed over.
@@ -515,19 +513,17 @@
     let k = 0,
       px = -1,
       py = 0;
-    sliding = true;
     function frame() {
       if (px >= 0) h.clearRect(px - 1, py - 1, px + 34, py + 50);
       k++;
       if (k > STEPS) {
-        sliding = false;
         repaint(top, bot);
         done();
         return;
       }
       px = Math.round(x0 + ((x1 - x0) * k) / STEPS);
       py = Math.round(y0 + ((y1 - y0) * k) / STEPS);
-      if (img) h.drawImage(img, px, py);
+      if (img) h.setColor(3).drawImage(img, px, py);
       else app.card(card, px, py);
       h.setColor(3).drawRect(px - 1, py - 1, px + 34, py + 50);
       show();
@@ -628,6 +624,10 @@
   function drawResult() {
     const over = phase === 'over';
     let y = 92,
+      n = 0,
+      i = 0,
+      x0,
+      x1,
       k;
     h.clear(0);
     h.setColor(3)
@@ -654,16 +654,26 @@
         56,
       );
     if (winner >= 0) {
+      // Up to five yaku in one column; more go in two so the list never
+      // reaches the scores at y 240.
+      for (k = 0; k < 12; k++) if (yp[k]) n++;
       for (k = 0; k < 12; k++) {
         if (!yp[k]) continue;
+        x0 = n > 5 ? (i < Math.ceil(n / 2) ? 40 : 250) : 130;
+        x1 = n > 5 ? x0 + 190 : 350;
         h.setColor(3)
           .setFontMonofonto16()
           .setFontAlign(-1, -1)
-          .drawString(YN[k], 130, y)
+          .drawString(YN[k], x0, 92 + (n > 5 ? i % Math.ceil(n / 2) : i) * 20)
           .setFontAlign(1, -1)
-          .drawString('' + yp[k], 350, y);
-        y += 20;
+          .drawString(
+            '' + yp[k],
+            x1,
+            92 + (n > 5 ? i % Math.ceil(n / 2) : i) * 20,
+          );
+        i++;
       }
+      y = 92 + (n > 5 ? Math.ceil(n / 2) : n) * 20;
       h.setColor(2).setFontAlign(0, -1);
       if (E.sum(yp) >= 7) {
         h.drawString('7+ points: x2', 240, y + 4);
@@ -821,6 +831,8 @@
     pay = 0;
     if (w >= 0) {
       pay = base * (base >= 7 ? 2 : 1) * (koi[1 - w] ? 2 : 1);
+      // Nobody can pay more mon than they have left.
+      if (pay > pts[1 - w]) pay = pts[1 - w];
       pts[w] += pay;
       pts[1 - w] -= pay;
       oya = w;
@@ -845,7 +857,6 @@
     if (!who) {
       phase = 'pick';
       fcur = -1;
-      fixes = 0;
       if (cur >= hp.length) cur = hp.length - 1;
       if (cur < 0) cur = 0;
       msg = YT;
@@ -1157,11 +1168,20 @@
     show();
   }
 
-  /** Opens the captured-cards view. */
+  /** Opens the captured-cards view from your turn or the Koi-Koi prompt. */
   function openView() {
     Pip.playSound('TAB');
+    vback = phase;
     phase = 'view';
     drawView();
+  }
+
+  /** Leaves the captured-cards view for where it was opened from. */
+  function closeView() {
+    Pip.playSound('TAB');
+    phase = vback;
+    drawTable();
+    if (phase === 'koi') drawKoi();
   }
 
   /** Select: what a press of the left knob does (nothing during a turn). */
@@ -1172,9 +1192,7 @@
       if (fcur >= 0) pressField();
       else if (hp.length) playHand(-1);
     } else if (phase === 'view') {
-      Pip.playSound('TAB');
-      phase = 'pick';
-      drawTable();
+      closeView();
     } else if (phase === 'pair' && done) {
       Pip.playSound('SELECT');
       phase = 'busy';
@@ -1233,8 +1251,10 @@
    */
   function onKnob1(dir, long) {
     if (dir) rotate(dir, true);
-    else if (long && phase === 'pick') openView();
-    else press();
+    else if (!long) press();
+    else if (phase === 'pick' || phase === 'koi') openView();
+    else if (phase === 'view') closeView();
+    // A long press anywhere else does nothing, so it never answers a prompt.
   }
 
   /**
@@ -1249,7 +1269,6 @@
   // Init
   // -------------------------------------------------------------------------
   h.clear(0);
-  app.bad = 0;
   Pip.onExclusive('knob1', onKnob1);
   Pip.onExclusive('knob2', onKnob2);
   deal();
@@ -1257,9 +1276,7 @@
   return {
     remove: function () {
       if (T) clearTimeout(T);
-      if (R) clearTimeout(R);
       T = null;
-      R = null;
       next = null;
       Pip.removeListener('knob1', onKnob1);
       Pip.removeListener('knob2', onKnob2);
