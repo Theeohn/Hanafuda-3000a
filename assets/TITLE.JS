@@ -86,14 +86,11 @@
   }
 
   /**
-   * Right wheel: rotate changes the match length, press acts like the left.
-   * @param dir Knob direction, 0 for a press.
+   * Right wheel: rotate changes the match length. It has no press.
+   * @param dir Knob direction.
    */
   function onKnob2(dir) {
-    if (!dir) {
-      onKnob1(0);
-      return;
-    }
+    if (!dir) return;
     sel = 1;
     stepMonths(dir);
     Pip.playSound('SCROLL');
@@ -112,14 +109,14 @@
     .setColor(2)
     .setFontMonofonto18()
     .drawString('- KOI-KOI -', 240, 92);
-  h.setColor(0).fillRect(0, 300, 479, 319);
+  h.setColor(0).fillRect(0, 292, 479, 319);
   h.setColor(2)
     .setFontMonofonto14()
     .setFontAlign(0, 0)
-    .drawString('LEFT WHEEL: MOVE / SELECT   RIGHT WHEEL: MONTHS', 240, 309)
+    .drawString('LEFT WHEEL: MOVE / SELECT   RIGHT WHEEL: MONTHS', 240, 302)
     .setFontAlign(1, 0)
     .setColor(1)
-    .drawString('v0.1.0', 474, 288);
+    .drawString('v0.3.0', 446, 282);
   drawMenu();
 
   Pip.onExclusive('knob1', onKnob1);

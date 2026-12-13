@@ -35,17 +35,22 @@
       ',',
     );
   const YN =
-    'Gokou,Shikou,Ame-Shikou,Sankou,Hanami-zake,Tsukimi-zake,Ino-Shika-Cho,Akatan,Aotan,Tane,Tanzaku,Kasu,Teshi,Kuttsuki'.split(
+    'Gokou,Shikou,Ame-Shikou,Sankou,Hanami-zake,Tsukimi-zake,Ino-Shika-Cho,Akatan,Aotan,Tane,Tanzaku,Kasu'.split(
       ',',
     );
   // Field slot order: fill from the middle columns outwards.
   const COL = new Uint8Array([4, 3, 5, 2, 6, 1, 7, 0, 8]);
-  const D = 450; // ms between visible steps of a turn
+  const D = 800; // ms between visible steps of a turn
+  const STEPS = 12; // frames in a card slide
+  const DX = 30; // deck x
+  const PX = 363; // x where captured cards slide off to their owner's counts
+  const YT = 'Your turn: play a card';
+  const HY = 175; // y of the lifted hand card (others sit 8px lower)
 
   const deck = new Uint8Array(48);
   const field = new Int8Array(18); // -1 = empty slot
   const own = new Uint8Array(48); // 0 not captured, 1 you, 2 CPU
-  const yp = new Uint8Array(14); // points per yaku from the last evalYaku()
+  const yp = new Uint8Array(12); // points per yaku from the last evalYaku()
   const pts = [1000, 1000]; // mon: [you, CPU]
   const koi = [0, 0]; // Koi-Koi calls this month: [you, CPU]
   const last = [0, 0]; // yaku total at the last Koi-Koi decision
@@ -65,9 +70,12 @@
   let flash = []; // field slots framed while a capture is shown
   let msg = '';
   let T = null; // the one pending step timeout
-  let next = null; // what T will run, for skipping
+  let next = null; // what T will run
   let pay = 0; // mon paid in the round just ended
   let winner = -1; // winner of the round just ended, -1 for a draw
+  let sliding = false; // a card slide is running
+  let R = null; // pending card-art repair redraw
+  let fixes = 0; // repair redraws this turn
 
   // -------------------------------------------------------------------------
   // Helpers
@@ -78,7 +86,7 @@
    * @returns Left x of that field slot.
    */
   function slotX(s) {
-    return 70 + COL[s >> 1] * 38;
+    return 76 + COL[s >> 1] * 38;
   }
 
   /**
@@ -334,10 +342,14 @@
   // Drawing
   // -------------------------------------------------------------------------
 
-  /** Pushes the frame buffer to the screen now. */
+  /**
+   * Pushes the frame buffer to the screen now. If a card read failed and a
+   * placeholder was drawn, a redraw is booked for a moment later.
+   */
   function show() {
     h.flip();
     Pip.lastFlip = getTime();
+    if (app.bad && !R && fixes < 3) R = setTimeout(repair, 500);
   }
 
   /** CPU strip: score, month, captures, hand backs. */
@@ -347,19 +359,19 @@
     h.setColor(3)
       .setFontMonofonto18()
       .setFontAlign(-1, -1)
-      .drawString('CPU ' + pts[1], 8, 2)
+      .drawString('CPU ' + pts[1], 34, 6)
       .setFontAlign(0, -1)
       .drawString(
         'MONTH ' + round + '/' + app.months + '  ' + MON[(round - 1) % 12],
         240,
-        2,
+        6,
       );
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(1, -1)
-      .drawString(counts(1), 472, 26);
-    if (koi[1]) h.setColor(3).drawString('KOI-KOI!', 472, 4);
-    for (i = 0; i < hc.length; i++) app.back(8 + i * 15, 24, 12, 18);
+      .drawString(counts(1), 446, 28);
+    if (koi[1]) h.setColor(3).drawString('KOI-KOI!', 446, 8);
+    for (i = 0; i < hc.length; i++) app.back(34 + i * 15, 27, 12, 18);
     h.setColor(1).drawLine(0, 49, 479, 49);
   }
 
@@ -389,11 +401,11 @@
     let s;
     h.clearRect(0, 52, 479, 171);
     if (dp < 48) {
-      app.back(16, 82, 34, 50);
+      app.back(DX, 82, 34, 50);
       h.setColor(2)
         .setFontMonofonto14()
         .setFontAlign(0, -1)
-        .drawString('' + (48 - dp), 33, 136);
+        .drawString('' + (48 - dp), DX + 17, 136);
     }
     for (s = 0; s < 18; s++) {
       if (field[s] >= 0) app.card(field[s], slotX(s), slotY(s));
@@ -408,12 +420,12 @@
   function drawHandCard(i) {
     const x = handX(i),
       on = phase === 'pick' && fcur < 0 && i === cur;
-    h.clearRect(x - 3, 174, x + 36, 244);
-    app.card(hp[i], x, on ? 180 : 190);
+    h.clearRect(x - 3, 172, x + 36, 233);
+    app.card(hp[i], x, on ? HY : HY + 8);
     if (on) {
       h.setColor(3)
-        .drawRect(x - 2, 178, x + 35, 231)
-        .drawRect(x - 3, 177, x + 36, 232);
+        .drawRect(x - 2, HY - 2, x + 35, HY + 51)
+        .drawRect(x - 3, HY - 3, x + 36, HY + 52);
     }
   }
 
@@ -422,6 +434,10 @@
     let i;
     h.clearRect(0, 172, 479, 245);
     for (i = 0; i < hp.length; i++) drawHandCard(i);
+    h.setColor(2)
+      .setFontMonofonto14()
+      .setFontAlign(0, -1)
+      .drawString('HOLD LEFT KNOB TO VIEW CAPTURES', 240, 234);
   }
 
   /** Your score and captures, the card info line and the message line. */
@@ -432,12 +448,12 @@
     h.setColor(3)
       .setFontMonofonto18()
       .setFontAlign(-1, -1)
-      .drawString('YOU ' + pts[0], 8, 251);
-    if (koi[0]) h.drawString('KOI-KOI!', 96, 251);
+      .drawString('YOU ' + pts[0], 34, 251);
+    if (koi[0]) h.drawString('KOI-KOI!', 122, 251);
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(1, -1)
-      .drawString(counts(0), 472, 253);
+      .drawString(counts(0), 446, 253);
     if (phase === 'pick') {
       if (fcur >= 0) info = cardName(field[fcur]);
       else if (hp.length) info = cardName(hp[cur]);
@@ -445,9 +461,9 @@
     h.setColor(2)
       .setFontMonofonto16()
       .setFontAlign(0, -1)
-      .drawString(info, 240, 274)
+      .drawString(info, 240, 270)
       .setColor(3)
-      .drawString(msg, 240, 297);
+      .drawString(msg, 240, 290);
   }
 
   /** Redraws the whole table. */
@@ -459,25 +475,86 @@
     show();
   }
 
+  /**
+   * Redraws the screen bands a moving card passed over (no flip).
+   * @param top Highest y touched.
+   * @param bot Lowest y touched.
+   */
+  function repaint(top, bot) {
+    if (top < 52) drawTop();
+    if (top < 172 && bot >= 50) drawField();
+    if (top < 246 && bot >= 172) drawHand();
+    if (bot >= 246) drawBottom();
+  }
+
+  /** Redraws cards that were drawn as placeholders after a bad read. */
+  function repair() {
+    R = null;
+    if (phase !== 'pick') return; // tried again at the next flip
+    app.bad = 0;
+    fixes++;
+    drawField();
+    drawHand();
+    show();
+  }
+
+  /**
+   * Slides card art from one spot to another so you can see where a card
+   * goes, in a straight line, then repaints what it passed over.
+   * @param card Card id.
+   * @param x0 Start x.
+   * @param y0 Start y.
+   * @param x1 End x.
+   * @param y1 End y.
+   * @param done Called after the slide.
+   */
+  function slide(card, x0, y0, x1, y1, done) {
+    const img = app.img(card),
+      top = Math.min(y0, y1) - 1,
+      bot = Math.max(y0, y1) + 50;
+    let k = 0,
+      px = -1,
+      py = 0;
+    sliding = true;
+    function frame() {
+      if (px >= 0) h.clearRect(px - 1, py - 1, px + 34, py + 50);
+      k++;
+      if (k > STEPS) {
+        sliding = false;
+        repaint(top, bot);
+        done();
+        return;
+      }
+      px = Math.round(x0 + ((x1 - x0) * k) / STEPS);
+      py = Math.round(y0 + ((y1 - y0) * k) / STEPS);
+      if (img) h.drawImage(img, px, py);
+      else app.card(card, px, py);
+      h.setColor(3).drawRect(px - 1, py - 1, px + 34, py + 50);
+      show();
+      wait(frame, 35);
+    }
+    frame();
+  }
+
   /** Your captures (bottom) and the CPU's (top), grouped by card type. */
   function drawView() {
     let w, g, k, n, i, y0, gx, gy, step;
     h.clear(0);
     for (w = 0; w < 2; w++) {
-      y0 = w ? 0 : 160;
+      y0 = w ? 2 : 158;
       h.setColor(3)
         .setFontMonofonto16()
         .setFontAlign(-1, -1)
-        .drawString((w ? 'CPU' : 'YOU') + ' - yaku ' + evalYaku(w), 6, y0 + 2);
+        .drawString((w ? 'CPU' : 'YOU') + ' - yaku ' + evalYaku(w), 30, y0 + 2);
       for (g = 0; g < 4; g++) {
         // Groups: Hikari, Tane, Tanzaku, Kasu in a 2 x 2 grid.
-        gx = (g & 1) * 240 + 6;
-        gy = y0 + 22 + (g >> 1) * 68;
+        gx = (g & 1) * 224 + 30;
+        gy = y0 + 22 + (g >> 1) * 64;
         n = 0;
         for (k = 0; k < 48; k++) {
           if (own[k] === w + 1 && group(TYPE[k]) === g) n++;
         }
-        step = n > 1 ? Math.min(38, Math.floor(194 / (n - 1))) : 0;
+        step = n > 1 ? Math.min(38, Math.floor(150 / (n - 1))) : 0;
         i = 0;
         for (k = 0; k < 48; k++) {
           if (own[k] === w + 1 && group(TYPE[k]) === g) {
@@ -495,11 +572,11 @@
           );
       }
     }
-    h.setColor(1).drawLine(0, 158, 479, 158);
+    h.setColor(1).drawLine(0, 155, 479, 155);
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(1, -1)
-      .drawString('PRESS TO RETURN', 474, 162);
+      .drawString('PRESS TO RETURN', 446, 160);
     show();
   }
 
@@ -511,7 +588,7 @@
       b,
       x,
       y;
-    for (k = 0; k < 14; k++) if (yp[k]) lines++;
+    for (k = 0; k < 12; k++) if (yp[k]) lines++;
     const y1 = 150 - lines * 10 - 40,
       y2 = 150 + lines * 10 + 40;
     h.setColor(0).fillRect(70, y1, 410, y2);
@@ -526,7 +603,7 @@
         y1 + 8,
       );
     y = y1 + 34;
-    for (k = 0; k < 14; k++) {
+    for (k = 0; k < 12; k++) {
       if (!yp[k]) continue;
       h.setColor(2)
         .setFontMonofonto16()
@@ -577,7 +654,7 @@
         56,
       );
     if (winner >= 0) {
-      for (k = 0; k < 14; k++) {
+      for (k = 0; k < 12; k++) {
         if (!yp[k]) continue;
         h.setColor(3)
           .setFontMonofonto16()
@@ -606,7 +683,7 @@
       .drawString(
         over ? 'Press to return to the title' : 'Press to deal the next month',
         240,
-        292,
+        284,
       );
     show();
   }
@@ -615,7 +692,7 @@
   // Turn engine
   // -------------------------------------------------------------------------
 
-  /** Runs the pending step now (timer fired, or a press skipped the wait). */
+  /** Runs the pending step when its timer fires. */
   function step() {
     const f = next;
     if (T) clearTimeout(T);
@@ -625,7 +702,7 @@
   }
 
   /**
-   * Runs `fn` after `ms`, or at once if the player presses to skip.
+   * Runs `fn` after `ms`.
    * @param fn Next step.
    * @param ms Delay.
    */
@@ -635,71 +712,102 @@
   }
 
   /**
-   * Shows `card` landing on the field cards it captures, then banks them.
+   * Moves `card` onto the field card it captures, shows the capture, then
+   * slides the cards off to their new owner.
    * @param who 0 you, 1 CPU.
    * @param card The played or drawn card.
+   * @param fx Where the card starts, x.
+   * @param fy Where the card starts, y.
    * @param ss Field slots captured.
    * @param done Called afterwards.
    */
-  function take(who, card, ss, done) {
-    flash = ss;
+  function take(who, card, fx, fy, ss, done) {
+    const tx = slotX(ss[0]) + 8,
+      ty = slotY(ss[0]) + 6;
     msg =
       (who ? 'CPU' : 'You') +
-      (ss.length === 3 ? ' swept ' : ' took ') +
+      (ss.length === 3 ? ' sweep ' : ' take ') +
       MON[card >> 2];
-    drawField();
-    app.card(card, slotX(ss[0]) + 8, slotY(ss[0]) + 6);
     drawBottom();
-    show();
-    wait(function () {
-      let i;
-      own[card] = who + 1;
-      for (i = 0; i < ss.length; i++) {
-        own[field[ss[i]]] = who + 1;
-        field[ss[i]] = -1;
-      }
-      flash = [];
-      drawTop();
-      drawField();
-      drawBottom();
+    slide(card, fx, fy, tx, ty, function () {
+      flash = ss;
+      drawFrames();
+      app.card(card, tx, ty);
       show();
-      done();
-    }, D);
+      wait(function () {
+        let i;
+        own[card] = who + 1;
+        for (i = 0; i < ss.length; i++) {
+          own[field[ss[i]]] = who + 1;
+          field[ss[i]] = -1;
+        }
+        flash = [];
+        drawField();
+        slide(card, tx, ty, PX, who ? 10 : 235, function () {
+          show();
+          done();
+        });
+      }, D);
+    });
+  }
+
+  /** The card waiting for you to choose which of two field cards it takes. */
+  function drawPairCard() {
+    app.card(pairCard, DX, HY);
+    h.setColor(3)
+      .drawRect(DX - 2, HY - 2, DX + 35, HY + 51)
+      .drawRect(DX - 3, HY - 3, DX + 36, HY + 52);
   }
 
   /**
    * Plays `card` for `who` onto the field: place it, or capture.
    * @param who 0 you, 1 CPU.
    * @param card Card id (already removed from its hand or the deck).
+   * @param fx Where the card starts, x.
+   * @param fy Where the card starts, y.
+   * @param target Field slot you aimed the card at, or -1.
    * @param done Called when the play has resolved.
    */
-  function play(who, card, done) {
+  function play(who, card, fx, fy, target, done) {
     const ms = matches(card >> 2);
     let s;
     if (!ms.length) {
       s = emptySlot();
-      field[s] = card;
-      flash = [s];
-      msg = (who ? 'CPU' : 'You') + ' left ' + MON[card >> 2] + ' out';
-      drawField();
+      msg = (who ? 'CPU' : 'You') + ' leave ' + MON[card >> 2] + ' out';
       drawBottom();
-      show();
-      wait(function () {
-        flash = [];
-        done();
-      }, D);
-    } else if (ms.length === 2 && !who) {
+      slide(card, fx, fy, slotX(s), slotY(s), function () {
+        field[s] = card;
+        flash = [s];
+        app.card(card, slotX(s), slotY(s));
+        drawFrames();
+        show();
+        wait(function () {
+          flash = [];
+          drawFrames();
+          show();
+          done();
+        }, D);
+      });
+    } else if (ms.length === 2 && !who && ms.indexOf(target) < 0) {
       phase = 'pair';
       pair = ms;
       pairCard = card;
       pairDone = done;
       opt = 0;
       msg = 'Two ' + MON[card >> 2] + ' cards: take which?';
-      drawField();
+      drawPairCard();
+      drawFrames();
       drawBottom();
       show();
     } else {
-      take(who, card, ms.length === 2 ? [bestSlot(ms)] : ms, done);
+      take(
+        who,
+        card,
+        fx,
+        fy,
+        ms.length === 2 ? [who ? bestSlot(ms) : target] : ms,
+        done,
+      );
     }
   }
 
@@ -737,9 +845,10 @@
     if (!who) {
       phase = 'pick';
       fcur = -1;
+      fixes = 0;
       if (cur >= hp.length) cur = hp.length - 1;
       if (cur < 0) cur = 0;
-      msg = 'Your turn: play a card';
+      msg = YT;
       drawTable();
       return;
     }
@@ -747,12 +856,56 @@
     msg = 'CPU is thinking...';
     drawTable();
     wait(function () {
-      const card = hc.splice(cpuPick(), 1)[0];
+      const i = cpuPick(),
+        card = hc.splice(i, 1)[0];
       drawTop();
-      play(1, card, function () {
+      play(1, card, 23 + i * 15, 11, -1, function () {
         drawStep(1);
       });
     }, D);
+  }
+
+  /**
+   * The CPU's Koi-Koi or Shobu call (in msg), with the yaku it made.
+   * @param tot The CPU's yaku total; yp holds the breakdown.
+   */
+  function drawCall(tot) {
+    let lines = 0,
+      k,
+      y,
+      y1,
+      y2;
+    for (k = 0; k < 12; k++) if (yp[k]) lines++;
+    y1 = 150 - lines * 10 - 34;
+    y2 = 150 + lines * 10 + 34;
+    Pip.playSound('HIGHLIGHT');
+    h.setColor(0).fillRect(70, y1, 410, y2);
+    h.setColor(3)
+      .drawRect(70, y1, 410, y2)
+      .drawRect(73, y1 + 3, 407, y2 - 3)
+      .setFontMonofonto18()
+      .setFontAlign(0, -1)
+      .drawString(msg, 240, y1 + 8);
+    y = y1 + 34;
+    for (k = 0; k < 12; k++) {
+      if (!yp[k]) continue;
+      h.setColor(2)
+        .setFontMonofonto16()
+        .setFontAlign(-1, -1)
+        .drawString(YN[k], 100, y)
+        .setFontAlign(1, -1)
+        .drawString('' + yp[k], 380, y);
+      y += 20;
+    }
+    h.setColor(3)
+      .setFontMonofonto16()
+      .setFontAlign(0, -1)
+      .drawString(
+        'CPU yaku: ' + tot + (tot === 1 ? ' point' : ' points'),
+        240,
+        y + 2,
+      );
+    show();
   }
 
   /**
@@ -767,15 +920,20 @@
       return;
     }
     last[who] = tot;
-    if (!who && left) {
+    if (!who) {
+      // With no cards left you must stop.
+      if (!left) {
+        endRound(0, tot);
+        return;
+      }
       phase = 'koi';
       opt = 0;
       Pip.playSound('HIGHLIGHT');
       drawKoi();
       return;
     }
-    // You with no cards left must stop; the CPU stops unless a Koi-Koi
-    // looks safe and worth it.
+    // The CPU stops unless a Koi-Koi looks safe and worth it. Either way it
+    // says so, and shows the yaku it made.
     if (
       !left ||
       tot >= 6 ||
@@ -784,18 +942,19 @@
       left <= 2 ||
       (tot >= 3 && threat())
     ) {
-      endRound(who, tot);
+      msg = 'CPU calls SHOBU!';
+      drawCall(tot);
+      wait(function () {
+        endRound(1, tot);
+      }, D * 3);
       return;
     }
     koi[1]++;
     msg = 'CPU calls KOI-KOI!';
-    Pip.playSound('HIGHLIGHT');
-    drawTop();
-    drawBottom();
-    show();
+    drawCall(tot);
     wait(function () {
       turn(0);
-    }, D * 2);
+    }, D * 3);
   }
 
   /**
@@ -810,32 +969,16 @@
     }
     dp++;
     drawField();
-    app.card(card, 16, 82);
+    app.card(card, DX, 82);
+    h.setColor(3).drawRect(DX - 1, 81, DX + 34, 132);
     msg = (who ? 'CPU' : 'You') + ' drew ' + MON[card >> 2];
     drawBottom();
     show();
     wait(function () {
-      play(who, card, function () {
+      play(who, card, DX, 82, -1, function () {
         after(who);
       });
     }, D);
-  }
-
-  /**
-   * Checks a dealt hand for Teshi (four of a month) or Kuttsuki (four pairs).
-   * @param hand The hand.
-   * @returns 12 for Teshi, 13 for Kuttsuki, -1 for neither.
-   */
-  function dealtYaku(hand) {
-    const n = new Uint8Array(12);
-    let pairs = 0,
-      i;
-    for (i = 0; i < 8; i++) n[hand[i] >> 2]++;
-    for (i = 0; i < 12; i++) {
-      if (n[i] === 4) return 12;
-      if (n[i] === 2) pairs++;
-    }
-    return pairs === 4 ? 13 : -1;
   }
 
   /** Shuffles and deals a month, then starts the first turn. */
@@ -844,9 +987,7 @@
     let bad = true,
       i,
       j,
-      t,
-      dy0,
-      dy1;
+      t;
     while (bad) {
       for (i = 0; i < 48; i++) deck[i] = i;
       for (i = 47; i > 0; i--) {
@@ -877,18 +1018,6 @@
     koi[0] = koi[1] = last[0] = last[1] = 0;
     cur = 0;
     flash = [];
-    dy0 = dealtYaku(hp);
-    dy1 = dealtYaku(hc);
-    if (dy0 >= 0 || dy1 >= 0) {
-      yp.fill(0);
-      if (dy0 >= 0 && dy1 >= 0) {
-        endRound(-1, 0);
-        return;
-      }
-      yp[dy0 >= 0 ? dy0 : dy1] = 6;
-      endRound(dy0 >= 0 ? 0 : 1, 6);
-      return;
-    }
     turn(oya);
   }
 
@@ -897,76 +1026,151 @@
   // -------------------------------------------------------------------------
 
   /**
+   * Field slots holding a card in one row, left to right.
+   * @param r 0 top row, 1 bottom row.
+   * @returns Slot indexes.
+   */
+  function rowSlots(r) {
+    const out = [];
+    let s;
+    for (s = r; s < 18; s += 2) if (field[s] >= 0) out.push(s);
+    out.sort(function (a, b) {
+      return slotX(a) - slotX(b);
+    });
+    return out;
+  }
+
+  /**
    * Moves the hand cursor, repainting only the two cards involved.
    * @param dir -1 or 1.
    */
   function moveHand(dir) {
-    const old = cur,
-      was = fcur;
-    if (!hp.length) return;
-    fcur = -1;
+    const old = cur;
     cur = (cur + dir + hp.length) % hp.length;
-    if (was < 0) drawHandCard(old);
+    drawHandCard(old);
     drawHandCard(cur);
+  }
+
+  /**
+   * Left / right: along your hand, or along the field row the cursor is in.
+   * @param dir -1 left, 1 right.
+   */
+  function moveLR(dir) {
+    let list;
+    if (fcur < 0) {
+      if (!hp.length) return;
+      moveHand(dir);
+    } else {
+      list = rowSlots(fcur & 1);
+      fcur = list[(list.indexOf(fcur) + dir + list.length) % list.length];
+    }
+    msg = YT;
     drawFrames();
     drawBottom();
     show();
   }
 
   /**
-   * Moves the field inspect cursor across the cards on the table.
-   * @param dir -1 or 1.
+   * Up / down between the field's top row, its bottom row and your hand,
+   * landing on the card nearest the one you left. Empty rows are skipped.
+   * @param dir -1 up, 1 down.
    */
-  function moveField(dir) {
-    // Field cards left to right, top before bottom.
-    const order = [],
+  function moveUD(dir) {
+    const row = fcur < 0 ? 2 : fcur & 1,
+      x = fcur < 0 ? handX(cur) : slotX(fcur),
       was = fcur;
-    let s, p;
-    for (s = 0; s < 18; s++) if (field[s] >= 0) order.push(s);
-    if (!order.length) return;
-    order.sort(function (a, b) {
-      return slotX(a) * 2 + (a & 1) - slotX(b) * 2 - (b & 1);
-    });
-    p = order.indexOf(fcur);
-    p =
-      p < 0
-        ? dir > 0
-          ? 0
-          : order.length - 1
-        : (p + dir + order.length) % order.length;
-    fcur = order[p];
-    if (was < 0) drawHandCard(cur);
+    let r = row + dir,
+      dest = -2,
+      list,
+      i;
+    while (dest === -2 && r >= 0 && r <= 2) {
+      if (r === 2) {
+        if (hp.length) dest = -1;
+      } else {
+        list = rowSlots(r);
+        if (list.length) {
+          dest = list[0];
+          for (i = 1; i < list.length; i++) {
+            if (Math.abs(slotX(list[i]) - x) < Math.abs(slotX(dest) - x)) {
+              dest = list[i];
+            }
+          }
+        }
+      }
+      r += dir;
+    }
+    if (dest === -2) return; // nothing further that way
+    fcur = dest;
+    if (dest === -1) {
+      cur = Math.round((x - handX(0)) / 40);
+      if (cur < 0) cur = 0;
+      if (cur >= hp.length) cur = hp.length - 1;
+    }
+    // Lift or drop the hand card under the cursor.
+    if (was < 0 || dest < 0) drawHandCard(cur);
+    msg = YT;
     drawFrames();
     drawBottom();
     show();
   }
 
-  /** You play the card under the cursor. */
-  function playHand() {
-    const card = hp.splice(cur, 1)[0];
+  /**
+   * You play the hand card under the cursor.
+   * @param target Field slot it was aimed at, or -1.
+   */
+  function playHand(target) {
+    const x = handX(cur),
+      card = hp.splice(cur, 1)[0];
     phase = 'busy';
+    fcur = -1;
     if (cur >= hp.length) cur = hp.length - 1;
     if (cur < 0) cur = 0;
     drawHand();
-    play(0, card, function () {
+    drawFrames();
+    play(0, card, x, HY, target, function () {
       drawStep(0);
     });
   }
 
-  /**
-   * Shared press handling for both wheels.
-   * @param right True for the right wheel.
-   */
-  function press(right) {
+  /** Press on a field card: play your card of that month onto it. */
+  function pressField() {
+    const m = field[fcur] >> 2,
+      mine = [];
+    let i;
+    for (i = 0; i < hp.length; i++) if (hp[i] >> 2 === m) mine.push(i);
+    if (mine.length === 1) {
+      cur = mine[0];
+      playHand(fcur);
+      return;
+    }
+    if (!mine.length) {
+      msg = 'No ' + MON[m] + ' card in your hand';
+    } else {
+      // More than one: hop down to your first one and let you choose.
+      fcur = -1;
+      cur = mine[0];
+      msg = 'Play which ' + MON[m] + '?';
+      drawHand();
+    }
+    drawFrames();
+    drawBottom();
+    show();
+  }
+
+  /** Opens the captured-cards view. */
+  function openView() {
+    Pip.playSound('TAB');
+    phase = 'view';
+    drawView();
+  }
+
+  /** Select: what a press of the left knob does (nothing during a turn). */
+  function press() {
     const done = pairDone;
-    if (phase === 'busy') {
-      step(); // skip the wait
-    } else if (phase === 'pick') {
+    if (phase === 'pick') {
       Pip.playSound('TAB');
-      if (right) {
-        phase = 'view';
-        drawView();
-      } else if (hp.length) playHand();
+      if (fcur >= 0) pressField();
+      else if (hp.length) playHand(-1);
     } else if (phase === 'view') {
       Pip.playSound('TAB');
       phase = 'pick';
@@ -975,7 +1179,8 @@
       Pip.playSound('SELECT');
       phase = 'busy';
       pairDone = null;
-      take(0, pairCard, [pair[opt]], done);
+      drawHand(); // clears the waiting card
+      take(0, pairCard, DX, HY, [pair[opt]], done);
     } else if (phase === 'koi') {
       Pip.playSound('TAB');
       if (opt) {
@@ -997,15 +1202,16 @@
   }
 
   /**
-   * Shared rotate handling.
+   * Shared turn handling: the left knob is up / down, the right knob is
+   * left / right, like a D-pad.
    * @param dir -1 or 1.
-   * @param right True for the right wheel.
+   * @param ud True for the up / down knob.
    */
-  function rotate(dir, right) {
+  function rotate(dir, ud) {
     if (phase === 'pick') {
       Pip.playSound('SCROLL');
-      if (right) moveField(dir);
-      else moveHand(dir);
+      if (ud) moveUD(dir);
+      else moveLR(dir);
     } else if (phase === 'pair') {
       Pip.playSound('SCROLL');
       opt = 1 - opt;
@@ -1020,27 +1226,30 @@
   }
 
   /**
-   * Left wheel: move through your hand, press to play.
-   * @param dir Knob direction, 0 for a press.
+   * Left knob: turn for up / down, press to select, hold to see the
+   * captured cards.
+   * @param dir Knob direction (1 down), 0 for a press.
+   * @param long True for a long press.
    */
-  function onKnob1(dir) {
-    if (dir) rotate(dir, false);
-    else press(false);
+  function onKnob1(dir, long) {
+    if (dir) rotate(dir, true);
+    else if (long && phase === 'pick') openView();
+    else press();
   }
 
   /**
-   * Right wheel: inspect field cards, press to view captures.
-   * @param dir Knob direction, 0 for a press.
+   * Right knob: turn for left / right. It has no press.
+   * @param dir Knob direction (1 right).
    */
   function onKnob2(dir) {
-    if (dir) rotate(dir, true);
-    else press(true);
+    if (dir) rotate(dir, false);
   }
 
   // -------------------------------------------------------------------------
   // Init
   // -------------------------------------------------------------------------
   h.clear(0);
+  app.bad = 0;
   Pip.onExclusive('knob1', onKnob1);
   Pip.onExclusive('knob2', onKnob2);
   deal();
@@ -1048,7 +1257,9 @@
   return {
     remove: function () {
       if (T) clearTimeout(T);
+      if (R) clearTimeout(R);
       T = null;
+      R = null;
       next = null;
       Pip.removeListener('knob1', onKnob1);
       Pip.removeListener('knob2', onKnob2);

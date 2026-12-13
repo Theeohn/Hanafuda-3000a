@@ -9,14 +9,17 @@
 //  and owns the card art. All 48 cards live in CARDS.BIN as ready-to-draw
 //  2bpp Espruino image strings (428 bytes each); a card is read from the SD
 //  card at the moment it is drawn, so no card art is ever held in memory.
+//  Each read opens, seeks, reads and closes the file and checks the image
+//  header; a card that still reads wrong is drawn as a numbered placeholder
+//  and counted in app.bad so the scene can redraw it a moment later.
 // =============================================================================
 
 (function () {
   let scene = null; // Current scene
   let pending = null; // Next scene file queued
   let loadTimer = null; // Timer for the deferred scene switch
-  let cards = null; // CARDS.BIN, opened on first draw
   let noArt = false; // CARDS.BIN missing: fall back to drawn placeholders
+  const CARDS = 'HOLO/HANAFUDA/CARDS.BIN';
 
   const app = {
     scenes: { TITLE: 'TITLE.JS', GAME: 'GAME.JS', HELP: 'HELP.JS' },
@@ -27,17 +30,44 @@
       if (!loadTimer) loadTimer = setTimeout(loadScene, 0);
     },
 
-    card: function (id, x, y) {
-      if (!cards && !noArt) {
-        // statSync returns undefined for a missing file; it never throws.
-        if (fs.statSync('HOLO/HANAFUDA/CARDS.BIN')) {
-          cards = E.openFile('HOLO/HANAFUDA/CARDS.BIN', 'r');
-        } else noArt = true;
+    bad: 0,
+
+    img: function (id) {
+      let f,
+        s,
+        tries = 0;
+      // statSync returns undefined for a missing file; it never throws.
+      if (!noArt && !fs.statSync(CARDS)) noArt = true;
+      if (noArt) return undefined;
+      // Open, seek, read and close for every card, as the other holotapes
+      // that read pictures from a file do. A handle kept open between draws
+      // returned wrong bytes on hardware. The header check catches a bad
+      // read so a garbled card is never drawn.
+      while (tries < 2) {
+        tries++;
+        f = E.openFile(CARDS, 'r');
+        f.seek(id * 428);
+        s = f.read(428);
+        f.close();
+        if (
+          s &&
+          s.length === 428 &&
+          s.charCodeAt(0) === 34 &&
+          s.charCodeAt(1) === 50 &&
+          s.charCodeAt(2) === 2
+        ) {
+          return s;
+        }
       }
-      if (cards) {
-        cards.seek(id * 428);
-        h.drawImage(cards.read(428), x, y);
+      return undefined;
+    },
+
+    card: function (id, x, y) {
+      const s = app.img(id);
+      if (s) {
+        h.drawImage(s, x, y);
       } else {
+        if (!noArt) app.bad++;
         // No art installed: a plain card showing its month number.
         h.setColor(0).fillRect(x, y, x + 33, y + 49);
         h.setColor(3)
@@ -107,8 +137,6 @@
     pending = null;
     if (scene) scene.remove();
     scene = null;
-    if (cards) cards.close();
-    cards = null;
     h.clear();
   }
 

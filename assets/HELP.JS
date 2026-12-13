@@ -64,9 +64,10 @@
           'and played the same way. Make a YAKU, then',
           'call KOI-KOI to play on, or SHOBU to stop.',
           '',
-          '*LEFT WHEEL   turn: pick a card  press: play',
-          '*RIGHT WHEEL  turn: read field   press: captures',
-          'Press during the CPU turn to skip ahead.',
+          '*LEFT WHEEL  turn: up/down  press: play',
+          '*RIGHT WHEEL turn: left/right',
+          '*Hold LEFT WHEEL to see captured cards.',
+          'Press on a field card to play your match.',
         ],
         46,
       );
@@ -121,8 +122,6 @@
           '*7 points or more: doubled.',
           '*Win after the other side called Koi-Koi:',
           '*doubled again.',
-          '*Teshi (4 of a month in hand) or Kuttsuki',
-          '*(4 pairs in hand) wins 6 at once.',
           'No yaku when the cards run out: nobody',
           'scores. Game ends at 0 mon or the last month.',
         ],
@@ -132,7 +131,7 @@
     h.setColor(1)
       .setFontMonofonto14()
       .setFontAlign(0, -1)
-      .drawString('< ' + (page + 1) + '/5 >    PRESS TO RETURN', 240, 300);
+      .drawString('< ' + (page + 1) + '/5 >    PRESS TO RETURN', 240, 294);
     h.flip();
     Pip.lastFlip = getTime();
   }

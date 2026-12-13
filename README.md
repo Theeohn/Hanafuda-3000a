@@ -25,8 +25,7 @@ take the points now. Play a 3, 6 or 12 month match. Both players start with
 - All 48 cards drawn from real Hanafuda art, read from the SD card one card at
   a time so the game stays light on memory.
 - Every classic yaku: Gokou, Shikou, Ame-Shikou, Sankou, Hanami-zake,
-  Tsukimi-zake, Ino-Shika-Cho, Akatan, Aotan, Tane, Tanzaku and Kasu, plus
-  Teshi and Kuttsuki for a lucky deal.
+  Tsukimi-zake, Ino-Shika-Cho, Akatan, Aotan, Tane, Tanzaku and Kasu.
 - 7+ point wins and beating a Koi-Koi each double the payout.
 - A CPU that plays for its own yaku, blocks yours, and calls Koi-Koi when it
   thinks it is safe.
@@ -40,21 +39,22 @@ Title screen:
   press it to select.
 - Turn the right knob to change the match length (3, 6 or 12 months).
 
-At the table:
+At the table, the wheels work like a D-pad with one cursor:
 
-- Turn the left knob to choose a card in your hand. Field cards of the same
-  month light up, and the card's name and type show under your score.
-- Press the left knob to play the chosen card.
-- Turn the right knob to step through the field cards and read their names.
-- Press the right knob to view both players' captured cards. Press again to
-  return.
-- When a card matches two field cards, turn either knob to choose which one
-  to take and press to confirm.
+- **Left wheel turn:** move up / down between the field's two rows and your
+  hand. The card's name and type show under your score.
+- **Right wheel turn:** move left / right, along your hand or along a row of
+  field cards.
+- **Left wheel press:** on a hand card, play it. On a field card, play your card
+  of that month onto it (if you hold two, the cursor jumps to them to choose).
+- **Hold the left wheel:** view both players' captured cards. Press to return.
+  A reminder sits under your hand.
+- When a card matches two field cards, turn to choose which one to take and
+  press to confirm.
 - When you make a yaku, turn to choose **KOI-KOI** or **SHOBU (stop)** and
-  press.
-- Press during the CPU's turn to skip ahead.
-- Press any of the bottom three buttons to exit the game, or power button to
-  reset the device.
+  press. When the CPU makes one, a box shows its yaku and its call.
+- The right wheel has no press.
+- Press any of the bottom three buttons to exit the game.
 
 ### Rules
 
@@ -72,8 +72,6 @@ At the table:
 | Tane          | Any 5 animal cards             | 1, +1 each    |
 | Tanzaku       | Any 5 ribbons                  | 1, +1 each    |
 | Kasu          | Any 10 plain cards             | 1, +1 each    |
-| Teshi         | Dealt all 4 cards of one month | 6 (instantly) |
-| Kuttsuki      | Dealt 4 pairs                  | 6 (instantly) |
 
 If both hands run out and nobody has stopped with a yaku, the month is a draw.
 The winner of a month leads the next one. The match ends after the last month,
