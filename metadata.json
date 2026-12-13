@@ -1,15 +1,23 @@
 {
-  "id": "HANAFUDA",
+  "id": "hanafuda",
   "name": "Hanafuda",
   "author": "@Theeohn",
-  "version": "1.0.0",
-  "description": "Hanafuda Koi-Koi against a CPU opponent, with all twelve yaku.",
-  "icon": "FUDA.png",
-  "previews": [],
+  "version": "0.2.0",
+  "description": "Koi-Koi, the classic Hanafuda card game, against a CPU opponent. Match cards by month, build yaku, then call Koi-Koi to push your luck or Shobu to take the points. Real card art for all 48 cards, every classic yaku, and 3, 6 or 12 month matches.",
+  "icon": "assets/HANAFUDA.png",
+  "previews": [
+    "assets/title.png",
+    "assets/game.png"
+  ],
   "type": "game",
   "readme": "README.md",
   "storage": [
-    { "name": "HOLO/HANAFUDA/app.js", "url": "app.min.js" }
+    { "name": "HOLO/HANAFUDA/APP.JS", "url": "app.min.js" },
+    { "name": "HOLO/HANAFUDA/TITLE.JS", "url": "assets/TITLE.MIN.JS" },
+    { "name": "HOLO/HANAFUDA/GAME.JS", "url": "assets/GAME.MIN.JS" },
+    { "name": "HOLO/HANAFUDA/HELP.JS", "url": "assets/HELP.MIN.JS" },
+    { "name": "HOLO/HANAFUDA/CARDS.BIN", "url": "assets/CARDS.BIN" },
+    { "name": "HOLO/HANAFUDA/TITLE.BIN", "url": "assets/TITLE.BIN" }
   ],
   "storageOptional": []
 }
