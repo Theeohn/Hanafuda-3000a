@@ -113,10 +113,10 @@
   h.setColor(2)
     .setFontMonofonto14()
     .setFontAlign(0, 0)
-    .drawString('LEFT WHEEL: MOVE / SELECT   RIGHT WHEEL: MONTHS', 240, 302)
+    .drawString('LEFT WHEEL: MOVE / SELECT   RIGHT WHEEL: MONTHS', 240, 304)
     .setFontAlign(1, 0)
     .setColor(1)
-    .drawString('v0.3.4', 446, 282);
+    .drawString('v0.3.5', 446, 282);
   drawMenu();
 
   Pip.onExclusive('knob1', onKnob1);

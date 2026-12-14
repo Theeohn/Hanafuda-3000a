@@ -9,9 +9,9 @@
 //
 //  Screen map (480x320, fullscreen):
 //    y   0- 55  CPU score, month, CPU captures, CPU hand (face down)
-//    y  56-175  deck (left) and the field: 2 rows x 9 columns
-//    y 176-252  your hand and the hint under it
-//    y 253-319  your score and captures, card info line, message line
+//    y  56-172  deck (left) and the field: 2 rows x 9 columns
+//    y 173-254  your hand and the hint under it
+//    y 255-319  your score and captures, card info line, message line
 //
 //  Espruino scoping: every let/const is declared at the top of its function,
 //  never inside a block or loop header. Espruino scopes let/const to the
@@ -42,14 +42,14 @@
   // Field slot order: fill from the middle columns outwards.
   const COL = new Uint8Array([4, 3, 5, 2, 6, 1, 7, 0, 8]);
   const D = 650; // ms between visible steps of a turn
-  const STEPS = 10; // frames in a card slide
+  const SPD = 25; // pixels a sliding card moves per frame
   const FRAME = 30; // ms between slide frames
   const BLINK = 750; // ms between match-highlight colour changes
   const DX = 30; // deck x
   const PX = 363; // x where captured cards slide off to their owner's counts
   const YT = 'Your turn: play a card';
   const HINT = 'Hold left wheel to view captures';
-  const HY = 179; // y of the lifted hand card (others sit 8px lower)
+  const HY = 177; // y of the lifted hand card (others sit 8px lower)
 
   const deck = new Uint8Array(48);
   const field = new Int8Array(18); // -1 = empty slot
@@ -57,13 +57,14 @@
   const yp = new Uint8Array(12); // points per yaku from the last evalYaku()
   const pts = [1000, 1000]; // mon: [you, CPU]
   const koi = [0, 0]; // Koi-Koi calls this month: [you, CPU]
+  const won = [new Uint16Array(12), new Uint16Array(12)]; // mon won per month
   const last = [0, 0]; // yaku total at the last Koi-Koi decision
   let hp = []; // your hand
   let hc = []; // CPU hand
   let dp = 0; // next deck index
   let round = 1;
   let oya = 0; // who leads this month: 0 you, 1 CPU
-  // pick | pair | busy | koi | view | result | over
+  // pick | pair | busy | koi | view | result | over | summary
   let phase = 'busy';
   let cur = 0; // hand cursor
   let fcur = -1; // field inspect cursor (slot), -1 = off
@@ -452,13 +453,24 @@
     }
   }
 
+  /**
+   * Draws a table card with a thin outline so dark edges stay visible.
+   * @param id Card id.
+   * @param x Left.
+   * @param y Top.
+   */
+  function tcard(id, x, y) {
+    app.card(id, x, y);
+    h.setColor(1).drawRect(x - 1, y - 1, x + 34, y + 50);
+  }
+
   /** Deck and field cards. */
   function drawField() {
     let s;
-    h.clearRect(0, 56, 479, 175);
+    h.clearRect(0, 56, 479, 172);
     drawDeck();
     for (s = 0; s < 18; s++) {
-      if (field[s] >= 0) app.card(field[s], slotX(s), slotY(s));
+      if (field[s] >= 0) tcard(field[s], slotX(s), slotY(s));
     }
     drawFrames();
   }
@@ -470,8 +482,8 @@
   function drawHandCard(i) {
     const x = handX(i),
       on = phase === 'pick' && fcur < 0 && i === cur;
-    h.clearRect(x - 3, 176, x + 36, 237);
-    app.card(hp[i], x, on ? HY : HY + 8);
+    h.clearRect(x - 3, 173, x + 36, 237);
+    tcard(hp[i], x, on ? HY : HY + 8);
     if (on) {
       h.setColor(3)
         .drawRect(x - 2, HY - 2, x + 35, HY + 51)
@@ -482,7 +494,7 @@
   /** Your whole hand. */
   function drawHand() {
     let i;
-    h.clearRect(0, 176, 479, 252);
+    h.clearRect(0, 173, 479, 254);
     for (i = 0; i < hp.length; i++) drawHandCard(i);
     h.setColor(2)
       .setFontMonofonto14()
@@ -493,17 +505,17 @@
   /** Your score and captures, the card info line and the message line. */
   function drawBottom() {
     let info = '';
-    h.clearRect(0, 253, 479, 319);
-    h.setColor(1).drawLine(0, 254, 479, 254);
+    h.clearRect(0, 255, 479, 319);
+    h.setColor(1).drawLine(0, 255, 479, 255);
     h.setColor(3)
       .setFontMonofonto18()
       .setFontAlign(-1, -1)
-      .drawString('YOU ' + pts[0], 34, 256);
-    if (koi[0]) h.drawString('KOI-KOI!', 122, 256);
+      .drawString('YOU ' + pts[0], 34, 257);
+    if (koi[0]) h.drawString('KOI-KOI!', 122, 257);
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(1, -1)
-      .drawString(counts(0), 446, 258);
+      .drawString(counts(0), 446, 259);
     if (phase === 'pick') {
       if (fcur >= 0) info = cardName(field[fcur]);
       else if (hp.length) info = cardName(hp[cur]);
@@ -511,9 +523,9 @@
     h.setColor(2)
       .setFontMonofonto16()
       .setFontAlign(0, -1)
-      .drawString(info, 240, 274)
+      .drawString(info, 240, 275)
       .setColor(3)
-      .drawString(msg, 240, 294);
+      .drawString(msg, 240, 295);
   }
 
   /** Redraws the whole table. */
@@ -540,18 +552,18 @@
     let s, sx, sy, i;
     h.clearRect(x0, y0, x1, y1);
     if (y0 <= 55) drawTop();
-    if (y0 <= 175 && y1 >= 56) {
+    if (y0 <= 172 && y1 >= 56) {
       if (x0 <= DX + 34 && y0 <= 155 && y1 >= 85) drawDeck();
       for (s = 0; s < 18; s++) {
         sx = slotX(s);
         sy = slotY(s);
         if (field[s] >= 0 && x0 <= sx + 36 && x1 >= sx - 3) {
-          if (y0 <= sy + 52 && y1 >= sy - 3) app.card(field[s], sx, sy);
+          if (y0 <= sy + 52 && y1 >= sy - 3) tcard(field[s], sx, sy);
         }
       }
       drawFrames(x0, x1);
     }
-    if (y0 <= 252 && y1 >= 176) {
+    if (y0 <= 254 && y1 >= 173) {
       for (i = 0; i < hp.length; i++) {
         sx = handX(i);
         if (x0 <= sx + 36 && x1 >= sx - 3 && y0 <= 237) drawHandCard(i);
@@ -563,7 +575,7 @@
           .drawString(HINT, 240, 239);
       }
     }
-    if (y1 >= 253) drawBottom();
+    if (y1 >= 255) drawBottom();
   }
 
   /**
@@ -578,19 +590,24 @@
    * @param done Called after the slide.
    */
   function slide(card, x0, y0, x1, y1, done) {
-    const img = app.img(card);
+    const img = app.img(card),
+      dx = x1 - x0,
+      dy = y1 - y0,
+      len = Math.max(1, Math.sqrt(dx * dx + dy * dy)),
+      n = Math.ceil(len / SPD);
     let k = 0,
       px = x0,
       py = y0;
     function frame() {
       uncover(px, py);
       k++;
-      if (k > STEPS) {
+      if (k > n) {
         done();
         return;
       }
-      px = Math.round(x0 + ((x1 - x0) * k) / STEPS);
-      py = Math.round(y0 + ((y1 - y0) * k) / STEPS);
+      // Same speed for every move: SPD pixels a frame, the last one shorter.
+      px = Math.round(x0 + (dx * Math.min(k * SPD, len)) / len);
+      py = Math.round(y0 + (dy * Math.min(k * SPD, len)) / len);
       if (img) h.setColor(3).drawImage(img, px, py);
       else app.card(card, px, py);
       h.setColor(3).drawRect(px - 1, py - 1, px + 34, py + 50);
@@ -605,12 +622,12 @@
     let w, g, k, n, i, y0, gx, gy, step;
     h.clear(0);
     for (w = 0; w < 2; w++) {
-      y0 = w ? 8 : 158;
+      y0 = w ? 10 : 170;
       for (g = 0; g < 4; g++) {
         // Groups: Hikari, Tane, Tanzaku, Kasu in a 2 x 2 grid. Each card
-        // gets a 2px outline, so rows are 67px apart.
+        // gets a 1px outline, so rows are 70px apart.
         gx = (g & 1) * 224 + 30;
-        gy = y0 + (g >> 1) * 67;
+        gy = y0 + (g >> 1) * 70;
         n = 0;
         for (k = 0; k < 48; k++) {
           if (own[k] === w + 1 && group(TYPE[k]) === g) n++;
@@ -620,9 +637,12 @@
         for (k = 0; k < 48; k++) {
           if (own[k] === w + 1 && group(TYPE[k]) === g) {
             app.card(k, gx + i * step, gy + 15);
-            h.setColor(3)
-              .drawRect(gx + i * step - 1, gy + 14, gx + i * step + 34, gy + 65)
-              .drawRect(gx + i * step - 2, gy + 13, gx + i * step + 35, gy + 66);
+            h.setColor(2).drawRect(
+              gx + i * step - 1,
+              gy + 14,
+              gx + i * step + 34,
+              gy + 65,
+            );
             i++;
           }
         }
@@ -638,17 +658,17 @@
     }
     // Divider between the players: the CPU's yaku (top half) on the left,
     // yours (bottom half) on the right, the way back in the middle.
-    h.setColor(1).drawLine(152, 150, 174, 150).drawLine(306, 150, 328, 150);
+    h.setColor(1).drawLine(152, 158, 174, 158).drawLine(306, 158, 328, 158);
     h.setColor(3)
       .setFontMonofonto16()
       .setFontAlign(-1, 0)
-      .drawString('CPU - yaku ' + evalYaku(1), 30, 150)
+      .drawString('CPU - yaku ' + evalYaku(1), 30, 158)
       .setFontAlign(1, 0)
-      .drawString('YOU - yaku ' + evalYaku(0), 446, 150);
+      .drawString('YOU - yaku ' + evalYaku(0), 446, 158);
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(0, 0)
-      .drawString('PRESS TO RETURN', 240, 150);
+      .drawString('PRESS TO RETURN', 240, 158);
     show();
   }
 
@@ -766,10 +786,59 @@
       .setFontMonofonto16()
       .setFontAlign(0, -1)
       .drawString(
-        over ? 'Press to return to the title' : 'Press to deal the next month',
+        over ? 'Press to continue' : 'Press to deal the next month',
         240,
         284,
       );
+    show();
+  }
+
+  /** Mon won in every month of the match, per player, and the totals. */
+  function drawSummary() {
+    let r,
+      y,
+      a = 0,
+      b = 0;
+    h.clear(0);
+    h.setColor(3)
+      .setFontMonofonto18()
+      .setFontAlign(0, -1)
+      .drawString('MATCH SUMMARY', 240, 10)
+      .setColor(2)
+      .setFontMonofonto14()
+      .setFontAlign(-1, -1)
+      .drawString('MONTH', 90, 32)
+      .setFontAlign(1, -1)
+      .drawString('YOU', 290, 32)
+      .drawString('CPU', 400, 32);
+    h.setColor(1).drawLine(80, 48, 410, 48);
+    for (r = 0; r < round; r++) {
+      y = 52 + r * 16;
+      a += won[0][r];
+      b += won[1][r];
+      h.setColor(3)
+        .setFontAlign(-1, -1)
+        .drawString(r + 1 + ' ' + MON[r], 90, y)
+        .setFontAlign(1, -1)
+        .drawString(won[0][r] ? '+' + won[0][r] : '-', 290, y)
+        .drawString(won[1][r] ? '+' + won[1][r] : '-', 400, y);
+    }
+    y = 52 + round * 16 + 4;
+    h.setColor(1).drawLine(80, y - 2, 410, y - 2);
+    h.setColor(3)
+      .setFontMonofonto16()
+      .setFontAlign(-1, -1)
+      .drawString('TOTAL WON', 90, y + 2)
+      .drawString('MON LEFT', 90, y + 22)
+      .setFontAlign(1, -1)
+      .drawString('' + a, 290, y + 2)
+      .drawString('' + b, 400, y + 2)
+      .drawString('' + pts[0], 290, y + 22)
+      .drawString('' + pts[1], 400, y + 22)
+      .setColor(2)
+      .setFontMonofonto14()
+      .setFontAlign(0, -1)
+      .drawString('Press to return to the title', 240, 294);
     show();
   }
 
@@ -817,7 +886,7 @@
     slide(card, fx, fy, tx, ty, function () {
       flash = ss;
       drawFrames();
-      app.card(card, tx, ty);
+      tcard(card, tx, ty);
       show();
       wait(function () {
         const got = [card];
@@ -842,6 +911,7 @@
 
   /** The card waiting for you to choose which of two field cards it takes. */
   function drawPairCard() {
+    drawDeck(); // a card drawn from the deck leaves its face-up spot
     app.card(pairCard, DX, HY);
     h.setColor(3)
       .drawRect(DX - 2, HY - 2, DX + 35, HY + 51)
@@ -867,7 +937,7 @@
       slide(card, fx, fy, slotX(s), slotY(s), function () {
         field[s] = card;
         flash = [s];
-        app.card(card, slotX(s), slotY(s));
+        tcard(card, slotX(s), slotY(s));
         drawFrames();
         show();
         wait(function () {
@@ -914,6 +984,7 @@
       if (pay > pts[1 - w]) pay = pts[1 - w];
       pts[w] += pay;
       pts[1 - w] -= pay;
+      won[w][round - 1] = pay;
       oya = w;
       Pip.playSound(w ? 'SELECT' : 'TAB');
     }
@@ -1286,6 +1357,7 @@
       phase = 'busy';
       pairDone = null;
       drawHand(); // clears the waiting card
+      drawFrames(); // and the pair option frames
       take(0, pairCard, DX, HY, [pair[opt]], done);
     } else if (phase === 'koi') {
       Pip.playSound('TAB');
@@ -1303,6 +1375,10 @@
       round++;
       deal();
     } else if (phase === 'over') {
+      Pip.playSound('TAB');
+      phase = 'summary';
+      drawSummary();
+    } else if (phase === 'summary') {
       Pip.playSound('TAB');
       app.go(app.scenes.TITLE);
     }
