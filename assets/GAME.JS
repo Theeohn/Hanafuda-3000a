@@ -915,7 +915,7 @@
       pts[w] += pay;
       pts[1 - w] -= pay;
       oya = w;
-      Pip.playSound(w ? 'CANCELED' : 'TAB');
+      Pip.playSound(w ? 'SELECT' : 'TAB');
     }
     phase =
       pts[0] <= 0 || pts[1] <= 0 || round >= app.months ? 'over' : 'result';
