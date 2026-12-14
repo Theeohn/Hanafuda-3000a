@@ -41,7 +41,6 @@
       if (!loadTimer) loadTimer = setTimeout(loadScene, 0);
     },
 
-
     img: function (id) {
       let s,
         tries = 0;

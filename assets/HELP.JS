@@ -52,7 +52,7 @@
           'SCORING',
         ][page],
         240,
-        8,
+        12,
       );
     if (page === 0) {
       text(

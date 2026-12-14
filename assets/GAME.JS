@@ -8,10 +8,10 @@
 //  highlight frames, never the whole table.
 //
 //  Screen map (480x320, fullscreen):
-//    y   0- 49  CPU score, month, CPU captures, CPU hand (face down)
-//    y  52-171  deck (left) and the field: 2 rows x 9 columns
-//    y 172-245  your hand
-//    y 246-319  your score and captures, card info line, message line
+//    y   0- 55  CPU score, month, CPU captures, CPU hand (face down)
+//    y  56-175  deck (left) and the field: 2 rows x 9 columns
+//    y 176-252  your hand and the hint under it
+//    y 253-319  your score and captures, card info line, message line
 //
 //  Espruino scoping: every let/const is declared at the top of its function,
 //  never inside a block or loop header. Espruino scopes let/const to the
@@ -38,14 +38,18 @@
     'Gokou,Shikou,Ame-Shikou,Sankou,Hanami-zake,Tsukimi-zake,Ino-Shika-Cho,Akatan,Aotan,Tane,Tanzaku,Kasu'.split(
       ',',
     );
+  const GN = ['Hikari', 'Tane', 'Tanzaku', 'Kasu'];
   // Field slot order: fill from the middle columns outwards.
   const COL = new Uint8Array([4, 3, 5, 2, 6, 1, 7, 0, 8]);
-  const D = 800; // ms between visible steps of a turn
-  const STEPS = 12; // frames in a card slide
+  const D = 650; // ms between visible steps of a turn
+  const STEPS = 10; // frames in a card slide
+  const FRAME = 30; // ms between slide frames
+  const BLINK = 750; // ms between match-highlight colour changes
   const DX = 30; // deck x
   const PX = 363; // x where captured cards slide off to their owner's counts
   const YT = 'Your turn: play a card';
-  const HY = 175; // y of the lifted hand card (others sit 8px lower)
+  const HINT = 'Hold left wheel to view captures';
+  const HY = 179; // y of the lifted hand card (others sit 8px lower)
 
   const deck = new Uint8Array(48);
   const field = new Int8Array(18); // -1 = empty slot
@@ -74,6 +78,8 @@
   let pay = 0; // mon paid in the round just ended
   let winner = -1; // winner of the round just ended, -1 for a draw
   let vback = 'pick'; // phase the captures view returns to
+  let B = null; // match-highlight blink timeout
+  let blink = 0; // 1 while match highlights show in colour 2
 
   // -------------------------------------------------------------------------
   // Helpers
@@ -92,7 +98,7 @@
    * @returns Top y of that field slot.
    */
   function slotY(s) {
-    return 58 + (s & 1) * 56;
+    return 62 + (s & 1) * 56;
   }
 
   /**
@@ -140,7 +146,7 @@
                     ? 'Red Ribbon'
                     : 'Plain') +
       ' [' +
-      ['Hikari', 'Tane', 'Tanzaku', 'Kasu'][group(t)] +
+      GN[group(t)] +
       ']'
     );
   }
@@ -346,40 +352,54 @@
   function show() {
     h.flip();
     Pip.lastFlip = getTime();
+    // On your turn, any redraw restarts the highlight blink's period.
+    if (phase === 'pick') {
+      if (B) clearTimeout(B);
+      B = setTimeout(blinkTick, BLINK);
+    }
   }
 
   /** CPU strip: score, month, captures, hand backs. */
   function drawTop() {
     let i;
-    h.clearRect(0, 0, 479, 49);
+    h.clearRect(0, 0, 479, 55);
     h.setColor(3)
       .setFontMonofonto18()
       .setFontAlign(-1, -1)
-      .drawString('CPU ' + pts[1], 34, 6)
+      .drawString('CPU ' + pts[1], 34, 10)
       .setFontAlign(0, -1)
       .drawString(
         'MONTH ' + round + '/' + app.months + '  ' + MON[(round - 1) % 12],
         240,
-        6,
+        10,
       );
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(1, -1)
-      .drawString(counts(1), 446, 28);
-    if (koi[1]) h.setColor(3).drawString('KOI-KOI!', 446, 8);
-    for (i = 0; i < hc.length; i++) app.back(34 + i * 15, 27, 12, 18);
-    h.setColor(1).drawLine(0, 49, 479, 49);
+      .drawString(counts(1), 446, 32);
+    if (koi[1]) h.setColor(3).drawString('KOI-KOI!', 446, 12);
+    for (i = 0; i < hc.length; i++) app.back(34 + i * 15, 31, 12, 18);
+    h.setColor(1).drawLine(0, 53, 479, 53);
   }
 
-  /** Frames field cards: matches for the hand cursor, pair options, etc. */
-  function drawFrames() {
-    const m = phase === 'pick' && fcur < 0 && hp.length ? hp[cur] >> 2 : -1;
+  /**
+   * Frames field cards: matches for the hand cursor, pair options, etc.
+   * With an x span, only the frames in it are cleared, and lit frames are
+   * redrawn in it and one column either side (neighbours share edges).
+   * @param xa Left x of the span, or undefined for every frame.
+   * @param xb Right x of the span.
+   */
+  function drawFrames(xa, xb) {
+    const m = phase === 'pick' && fcur < 0 && hp.length ? hp[cur] >> 2 : -1,
+      a = xa === undefined ? 0 : xa,
+      b = xa === undefined ? 479 : xb;
     let s, x, y, c;
-    // Neighbouring frames share edges, so clear them all first and draw the
-    // lit ones after; otherwise a dark frame can cut a lit one's edge off.
+    // Neighbouring frames share edges, so clear them first and draw the lit
+    // ones after; otherwise a dark frame can cut a lit one's edge off.
     h.setColor(0);
     for (s = 0; s < 18; s++) {
       x = slotX(s);
+      if (x + 36 < a || x - 3 > b) continue;
       y = slotY(s);
       h.drawRect(x - 2, y - 2, x + 35, y + 51).drawRect(
         x - 3,
@@ -391,9 +411,11 @@
     for (s = 0; s < 18; s++) {
       if (field[s] < 0) continue;
       x = slotX(s);
+      if (x + 36 < a - 38 || x - 3 > b + 38) continue;
       y = slotY(s);
       c = 0;
-      if (field[s] >> 2 === m || flash.indexOf(s) >= 0) c = 3;
+      if (field[s] >> 2 === m) c = blink ? 2 : 3;
+      if (flash.indexOf(s) >= 0) c = 3;
       if (phase === 'pair' && pair.indexOf(s) >= 0) {
         c = pair[opt] === s ? 3 : 1;
       }
@@ -401,21 +423,40 @@
       if (!c) continue;
       h.setColor(c).drawRect(x - 2, y - 2, x + 35, y + 51);
       // Outer line doubles the frame, except for an unselected pair option.
-      if (c === 3) h.drawRect(x - 3, y - 3, x + 36, y + 52);
+      if (c > 1) h.drawRect(x - 3, y - 3, x + 36, y + 52);
+    }
+  }
+
+  /**
+   * On your turn, flips the highlight on field cards that match your hand
+   * card between colours 3 and 2. show() books the next flip.
+   */
+  function blinkTick() {
+    B = null;
+    if (phase !== 'pick' || fcur >= 0 || !hp.length) return;
+    if (!matches(hp[cur] >> 2).length) return;
+    blink = 1 - blink;
+    drawFrames();
+    show();
+  }
+
+  /** The deck and its card count. */
+  function drawDeck() {
+    h.clearRect(DX - 1, 85, DX + 34, 155);
+    if (dp < 48) {
+      app.back(DX, 86, 34, 50);
+      h.setColor(2)
+        .setFontMonofonto14()
+        .setFontAlign(0, -1)
+        .drawString('' + (48 - dp), DX + 17, 140);
     }
   }
 
   /** Deck and field cards. */
   function drawField() {
     let s;
-    h.clearRect(0, 52, 479, 171);
-    if (dp < 48) {
-      app.back(DX, 82, 34, 50);
-      h.setColor(2)
-        .setFontMonofonto14()
-        .setFontAlign(0, -1)
-        .drawString('' + (48 - dp), DX + 17, 136);
-    }
+    h.clearRect(0, 56, 479, 175);
+    drawDeck();
     for (s = 0; s < 18; s++) {
       if (field[s] >= 0) app.card(field[s], slotX(s), slotY(s));
     }
@@ -429,7 +470,7 @@
   function drawHandCard(i) {
     const x = handX(i),
       on = phase === 'pick' && fcur < 0 && i === cur;
-    h.clearRect(x - 3, 172, x + 36, 233);
+    h.clearRect(x - 3, 176, x + 36, 237);
     app.card(hp[i], x, on ? HY : HY + 8);
     if (on) {
       h.setColor(3)
@@ -441,28 +482,28 @@
   /** Your whole hand. */
   function drawHand() {
     let i;
-    h.clearRect(0, 172, 479, 245);
+    h.clearRect(0, 176, 479, 252);
     for (i = 0; i < hp.length; i++) drawHandCard(i);
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(0, -1)
-      .drawString('HOLD LEFT KNOB TO VIEW CAPTURES', 240, 233);
+      .drawString(HINT, 240, 239);
   }
 
   /** Your score and captures, the card info line and the message line. */
   function drawBottom() {
     let info = '';
-    h.clearRect(0, 246, 479, 319);
-    h.setColor(1).drawLine(0, 247, 479, 247);
+    h.clearRect(0, 253, 479, 319);
+    h.setColor(1).drawLine(0, 254, 479, 254);
     h.setColor(3)
       .setFontMonofonto18()
       .setFontAlign(-1, -1)
-      .drawString('YOU ' + pts[0], 34, 251);
-    if (koi[0]) h.drawString('KOI-KOI!', 122, 251);
+      .drawString('YOU ' + pts[0], 34, 256);
+    if (koi[0]) h.drawString('KOI-KOI!', 122, 256);
     h.setColor(2)
       .setFontMonofonto14()
       .setFontAlign(1, -1)
-      .drawString(counts(0), 446, 253);
+      .drawString(counts(0), 446, 258);
     if (phase === 'pick') {
       if (fcur >= 0) info = cardName(field[fcur]);
       else if (hp.length) info = cardName(hp[cur]);
@@ -470,9 +511,9 @@
     h.setColor(2)
       .setFontMonofonto16()
       .setFontAlign(0, -1)
-      .drawString(info, 240, 270)
+      .drawString(info, 240, 274)
       .setColor(3)
-      .drawString(msg, 240, 290);
+      .drawString(msg, 240, 294);
   }
 
   /** Redraws the whole table. */
@@ -485,20 +526,50 @@
   }
 
   /**
-   * Redraws the screen bands a moving card passed over (no flip).
-   * @param top Highest y touched.
-   * @param bot Lowest y touched.
+   * Clears the spot a moving card has just left and redraws only what sits
+   * there: field cards, the deck, hand cards, the hint and the strips. No
+   * flip.
+   * @param x Left of the card that moved.
+   * @param y Top of the card that moved.
    */
-  function repaint(top, bot) {
-    if (top < 52) drawTop();
-    if (top < 172 && bot >= 50) drawField();
-    if (top < 246 && bot >= 172) drawHand();
-    if (bot >= 246) drawBottom();
+  function uncover(x, y) {
+    const x0 = x - 1,
+      y0 = y - 1,
+      x1 = x + 34,
+      y1 = y + 50;
+    let s, sx, sy, i;
+    h.clearRect(x0, y0, x1, y1);
+    if (y0 <= 55) drawTop();
+    if (y0 <= 175 && y1 >= 56) {
+      if (x0 <= DX + 34 && y0 <= 155 && y1 >= 85) drawDeck();
+      for (s = 0; s < 18; s++) {
+        sx = slotX(s);
+        sy = slotY(s);
+        if (field[s] >= 0 && x0 <= sx + 36 && x1 >= sx - 3) {
+          if (y0 <= sy + 52 && y1 >= sy - 3) app.card(field[s], sx, sy);
+        }
+      }
+      drawFrames(x0, x1);
+    }
+    if (y0 <= 252 && y1 >= 176) {
+      for (i = 0; i < hp.length; i++) {
+        sx = handX(i);
+        if (x0 <= sx + 36 && x1 >= sx - 3 && y0 <= 237) drawHandCard(i);
+      }
+      if (y1 >= 239) {
+        h.setColor(2)
+          .setFontMonofonto14()
+          .setFontAlign(0, -1)
+          .drawString(HINT, 240, 239);
+      }
+    }
+    if (y1 >= 253) drawBottom();
   }
 
   /**
-   * Slides card art from one spot to another so you can see where a card
-   * goes, in a straight line, then repaints what it passed over.
+   * Slides card art from one spot to another in a straight line so you can
+   * see where a card goes. Each frame redraws only what the card uncovers,
+   * so the cards it passes over stay on screen.
    * @param card Card id.
    * @param x0 Start x.
    * @param y0 Start y.
@@ -507,17 +578,14 @@
    * @param done Called after the slide.
    */
   function slide(card, x0, y0, x1, y1, done) {
-    const img = app.img(card),
-      top = Math.min(y0, y1) - 1,
-      bot = Math.max(y0, y1) + 50;
+    const img = app.img(card);
     let k = 0,
-      px = -1,
-      py = 0;
+      px = x0,
+      py = y0;
     function frame() {
-      if (px >= 0) h.clearRect(px - 1, py - 1, px + 34, py + 50);
+      uncover(px, py);
       k++;
       if (k > STEPS) {
-        repaint(top, bot);
         done();
         return;
       }
@@ -527,7 +595,7 @@
       else app.card(card, px, py);
       h.setColor(3).drawRect(px - 1, py - 1, px + 34, py + 50);
       show();
-      wait(frame, 35);
+      wait(frame, FRAME);
     }
     frame();
   }
@@ -537,15 +605,12 @@
     let w, g, k, n, i, y0, gx, gy, step;
     h.clear(0);
     for (w = 0; w < 2; w++) {
-      y0 = w ? 2 : 158;
-      h.setColor(3)
-        .setFontMonofonto16()
-        .setFontAlign(-1, -1)
-        .drawString((w ? 'CPU' : 'YOU') + ' - yaku ' + evalYaku(w), 30, y0 + 2);
+      y0 = w ? 8 : 158;
       for (g = 0; g < 4; g++) {
-        // Groups: Hikari, Tane, Tanzaku, Kasu in a 2 x 2 grid.
+        // Groups: Hikari, Tane, Tanzaku, Kasu in a 2 x 2 grid. Each card
+        // gets a 2px outline, so rows are 67px apart.
         gx = (g & 1) * 224 + 30;
-        gy = y0 + 22 + (g >> 1) * 64;
+        gy = y0 + (g >> 1) * 67;
         n = 0;
         for (k = 0; k < 48; k++) {
           if (own[k] === w + 1 && group(TYPE[k]) === g) n++;
@@ -554,7 +619,10 @@
         i = 0;
         for (k = 0; k < 48; k++) {
           if (own[k] === w + 1 && group(TYPE[k]) === g) {
-            app.card(k, gx + i * step, gy + 14);
+            app.card(k, gx + i * step, gy + 15);
+            h.setColor(3)
+              .drawRect(gx + i * step - 1, gy + 14, gx + i * step + 34, gy + 65)
+              .drawRect(gx + i * step - 2, gy + 13, gx + i * step + 35, gy + 66);
             i++;
           }
         }
@@ -562,17 +630,25 @@
           .setFontMonofonto14()
           .setFontAlign(-1, -1)
           .drawString(
-            ['Hikari', 'Tane', 'Tanzaku', 'Kasu'][g] + ' ' + n,
+            GN[g] + ' ' + n,
             gx,
             gy,
           );
       }
     }
-    h.setColor(1).drawLine(0, 155, 479, 155);
+    // Divider between the players: the CPU's yaku (top half) on the left,
+    // yours (bottom half) on the right, the way back in the middle.
+    h.setColor(1).drawLine(152, 150, 174, 150).drawLine(306, 150, 328, 150);
+    h.setColor(3)
+      .setFontMonofonto16()
+      .setFontAlign(-1, 0)
+      .drawString('CPU - yaku ' + evalYaku(1), 30, 150)
+      .setFontAlign(1, 0)
+      .drawString('YOU - yaku ' + evalYaku(0), 446, 150);
     h.setColor(2)
       .setFontMonofonto14()
-      .setFontAlign(1, -1)
-      .drawString('PRESS TO RETURN', 446, 160);
+      .setFontAlign(0, 0)
+      .drawString('PRESS TO RETURN', 240, 150);
     show();
   }
 
@@ -583,10 +659,12 @@
       k,
       b,
       x,
-      y;
+      y,
+      y1,
+      y2;
     for (k = 0; k < 12; k++) if (yp[k]) lines++;
-    const y1 = 150 - lines * 10 - 40,
-      y2 = 150 + lines * 10 + 40;
+    y1 = 154 - lines * 10 - 40;
+    y2 = 154 + lines * 10 + 40;
     h.setColor(0).fillRect(70, y1, 410, y2);
     h.setColor(3)
       .drawRect(70, y1, 410, y2)
@@ -661,16 +739,13 @@
         if (!yp[k]) continue;
         x0 = n > 5 ? (i < Math.ceil(n / 2) ? 40 : 250) : 130;
         x1 = n > 5 ? x0 + 190 : 350;
+        y = 92 + (n > 5 ? i % Math.ceil(n / 2) : i) * 20;
         h.setColor(3)
           .setFontMonofonto16()
           .setFontAlign(-1, -1)
-          .drawString(YN[k], x0, 92 + (n > 5 ? i % Math.ceil(n / 2) : i) * 20)
+          .drawString(YN[k], x0, y)
           .setFontAlign(1, -1)
-          .drawString(
-            '' + yp[k],
-            x1,
-            92 + (n > 5 ? i % Math.ceil(n / 2) : i) * 20,
-          );
+          .drawString('' + yp[k], x1, y);
         i++;
       }
       y = 92 + (n > 5 ? Math.ceil(n / 2) : n) * 20;
@@ -745,15 +820,19 @@
       app.card(card, tx, ty);
       show();
       wait(function () {
+        const got = [card];
         let i;
-        own[card] = who + 1;
         for (i = 0; i < ss.length; i++) {
-          own[field[ss[i]]] = who + 1;
+          got.push(field[ss[i]]);
           field[ss[i]] = -1;
         }
         flash = [];
         drawField();
-        slide(card, tx, ty, PX, who ? 10 : 235, function () {
+        // The cards count as captured when they reach their owner's counts.
+        slide(card, tx, ty, PX, who ? 14 : 239, function () {
+          for (i = 0; i < got.length; i++) own[got[i]] = who + 1;
+          if (who) drawTop();
+          else drawBottom();
           show();
           done();
         });
@@ -860,17 +939,20 @@
       if (cur >= hp.length) cur = hp.length - 1;
       if (cur < 0) cur = 0;
       msg = YT;
+      blink = 0;
       drawTable();
       return;
     }
     phase = 'busy';
     msg = 'CPU is thinking...';
-    drawTable();
+    drawTop();
+    drawBottom();
+    show();
     wait(function () {
       const i = cpuPick(),
         card = hc.splice(i, 1)[0];
       drawTop();
-      play(1, card, 23 + i * 15, 11, -1, function () {
+      play(1, card, 23 + i * 15, 15, -1, function () {
         drawStep(1);
       });
     }, D);
@@ -887,8 +969,8 @@
       y1,
       y2;
     for (k = 0; k < 12; k++) if (yp[k]) lines++;
-    y1 = 150 - lines * 10 - 34;
-    y2 = 150 + lines * 10 + 34;
+    y1 = 154 - lines * 10 - 34;
+    y2 = 154 + lines * 10 + 34;
     Pip.playSound('HIGHLIGHT');
     h.setColor(0).fillRect(70, y1, 410, y2);
     h.setColor(3)
@@ -979,14 +1061,14 @@
       return;
     }
     dp++;
-    drawField();
-    app.card(card, DX, 82);
-    h.setColor(3).drawRect(DX - 1, 81, DX + 34, 132);
+    drawDeck();
+    app.card(card, DX, 86);
+    h.setColor(3).drawRect(DX - 1, 85, DX + 34, 136);
     msg = (who ? 'CPU' : 'You') + ' drew ' + MON[card >> 2];
     drawBottom();
     show();
     wait(function () {
-      play(who, card, DX, 82, -1, function () {
+      play(who, card, DX, 86, -1, function () {
         after(who);
       });
     }, D);
@@ -1029,6 +1111,9 @@
     koi[0] = koi[1] = last[0] = last[1] = 0;
     cur = 0;
     flash = [];
+    phase = 'busy';
+    h.clear(0); // the result screen goes completely
+    if (oya) drawTable();
     turn(oya);
   }
 
@@ -1076,6 +1161,7 @@
       fcur = list[(list.indexOf(fcur) + dir + list.length) % list.length];
     }
     msg = YT;
+    blink = 0;
     drawFrames();
     drawBottom();
     show();
@@ -1120,6 +1206,7 @@
     // Lift or drop the hand card under the cursor.
     if (was < 0 || dest < 0) drawHandCard(cur);
     msg = YT;
+    blink = 0;
     drawFrames();
     drawBottom();
     show();
@@ -1180,6 +1267,7 @@
   function closeView() {
     Pip.playSound('TAB');
     phase = vback;
+    blink = 0;
     drawTable();
     if (phase === 'koi') drawKoi();
   }
@@ -1207,6 +1295,7 @@
         koi[0]++;
         msg = 'You call KOI-KOI!';
         phase = 'busy';
+        drawTable();
         turn(1);
       }
     } else if (phase === 'result') {
@@ -1268,7 +1357,6 @@
   // -------------------------------------------------------------------------
   // Init
   // -------------------------------------------------------------------------
-  h.clear(0);
   Pip.onExclusive('knob1', onKnob1);
   Pip.onExclusive('knob2', onKnob2);
   deal();
@@ -1276,7 +1364,9 @@
   return {
     remove: function () {
       if (T) clearTimeout(T);
+      if (B) clearTimeout(B);
       T = null;
+      B = null;
       next = null;
       Pip.removeListener('knob1', onKnob1);
       Pip.removeListener('knob2', onKnob2);
