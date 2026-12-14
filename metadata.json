@@ -2,7 +2,7 @@
   "id": "hanafuda",
   "name": "Hanafuda",
   "author": "@Theeohn",
-  "version": "0.3.5",
+  "version": "1.0.0",
   "description": "Koi-Koi, the classic Hanafuda card game, against a CPU opponent. Match cards by month, build yaku, then call Koi-Koi to push your luck or Shobu to take the points. Real card art for all 48 cards, every classic yaku, and 3, 6 or 12 month matches.",
   "icon": "assets/HANAFUDA.png",
   "previews": [
